@@ -179,6 +179,7 @@ pub fn output_activedata_etl(results: &[ResultTuple], output_file: Option<&Path>
             })
         ).unwrap();
     }
+    writer.flush().unwrap();
 }
 
 pub fn output_covdir(results: &[ResultTuple], output_file: Option<&Path>, precision: usize) {
@@ -236,6 +237,7 @@ pub fn output_covdir(results: &[ResultTuple], output_file: Option<&Path>, precis
     global.set_stats(precision);
 
     serde_json::to_writer(&mut writer, &global.into_json()).unwrap();
+    writer.flush().unwrap();
 }
 
 pub fn output_lcov(results: &[ResultTuple], output_file: Option<&Path>, demangle: bool) {
@@ -311,6 +313,7 @@ pub fn output_lcov(results: &[ResultTuple], output_file: Option<&Path>, demangle
         .unwrap();
         writer.write_all(b"end_of_record\n").unwrap();
     }
+    writer.flush().unwrap();
 }
 
 fn get_digest(path: PathBuf) -> String {
@@ -511,6 +514,7 @@ pub fn output_coveralls(
 
     let mut writer = BufWriter::new(get_target_output_writable(output_file));
     serde_json::to_writer(&mut writer, &result).unwrap();
+    writer.flush().unwrap();
 }
 
 pub fn output_files(results: &[ResultTuple], output_file: Option<&Path>) {
@@ -518,6 +522,7 @@ pub fn output_files(results: &[ResultTuple], output_file: Option<&Path>) {
     for (_, rel_path, _) in results {
         writeln!(writer, "{}", rel_path.display()).unwrap();
     }
+    writer.flush().unwrap();
 }
 
 pub fn output_html(
@@ -685,7 +690,8 @@ pub fn output_markdown(results: &[ResultTuple], output_file: Option<&Path>, prec
         "Total coverage: {:.precision$}%",
         (total_covered as f32 * 100.0 / total_lines as f32),
     )
-    .unwrap()
+    .unwrap();
+    writer.flush().unwrap();
 }
 
 #[cfg(test)]
@@ -699,6 +705,29 @@ mod tests {
         let mut s = String::new();
         f.read_to_string(&mut s).unwrap();
         s
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn test_write_errors() {
+        let results = vec![(
+            PathBuf::from("foo/bar/a.cpp"),
+            PathBuf::from("foo/bar/a.cpp"),
+            CovResult {
+                lines: [(1, 10), (2, 0)].iter().cloned().collect(),
+                branches: BTreeMap::new(),
+                functions: FxHashMap::default(),
+            },
+        )];
+        let full = Some(Path::new("/dev/full"));
+        let fails =
+            |f: &dyn Fn()| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err();
+
+        assert!(fails(&|| output_activedata_etl(&results, full, false)));
+        assert!(fails(&|| output_covdir(&results, full, 2)));
+        assert!(fails(&|| output_lcov(&results, full, false)));
+        assert!(fails(&|| output_files(&results, full)));
+        assert!(fails(&|| output_markdown(&results, full, 2)));
     }
 
     #[test]

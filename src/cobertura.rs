@@ -499,6 +499,7 @@ pub fn output_cobertura(
     let result = writer.into_inner().into_inner();
     let mut file = BufWriter::new(get_target_output_writable(output_file));
     file.write_all(&result).unwrap();
+    file.flush().unwrap();
 }
 
 fn write_lines(writer: &mut Writer<Cursor<Vec<u8>>>, lines: &[Line]) {
